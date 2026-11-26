@@ -39,7 +39,8 @@ jobs:
       - run: tflint --init
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: tflint --recursive --config "$PWD/.tflint.hcl"
+      - name: tflint (compact output becomes PR annotations)
+        run: tflint --recursive --format compact --config "$PWD/.tflint.hcl"
       - name: trivy config scan
         run: |
           curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.76.0/contrib/install.sh | sh -s -- -b "$HOME/.local/bin" v0.76.0
