@@ -1,0 +1,55 @@
+[project]
+name = "football-data-pipeline"
+version = "0.1.0"
+description = "Scheduled football data pipeline: Wikipedia pages -> quality-checked staging -> Parquet with DuckDB -> query API, on AWS with Terraform."
+readme = "README.md"
+authors = [
+    { name = "listerineh" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.44.12",
+    "duckdb>=1.1",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "mangum>=0.22.0",
+    "pydantic>=2",
+    "selectolax>=0.3",
+]
+
+[project.scripts]
+fdp = "football_data_pipeline:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "boto3-stubs[s3]>=1.44.12",
+    "httpx>=0.29.0",
+    "moto[s3]>=5",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "uvicorn>=0.54.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["selectolax.*", "mangum.*", "moto.*"]
+ignore_missing_imports = true

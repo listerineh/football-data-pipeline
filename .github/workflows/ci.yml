@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests scripts
+      - run: uv run pytest -q
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.14.0"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: tflint --recursive --config "$PWD/.tflint.hcl"
+      - name: trivy config scan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.76.0/contrib/install.sh | sh -s -- -b "$HOME/.local/bin" v0.76.0
+          "$HOME/.local/bin/trivy" config --exit-code 1 --severity MEDIUM,HIGH,CRITICAL .
+      - name: terraform test (mocked provider, plan only, no credentials)
+        run: terraform test
+
+  image:
+    # Lambda functions run on arm64; build natively on an arm runner.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fdp:ci .
+      - name: smoke test (handlers import, httpfs baked into the image)
+        run: |
+          docker run --rm --entrypoint python fdp:ci -c "
+          import duckdb, football_data_pipeline.handlers
+          con = duckdb.connect(config={'home_directory': '/tmp'})
+          con.execute(\"SET extension_directory='/opt/duckdb_extensions'\")
+          con.execute('LOAD httpfs')
+          print('ok')"

@@ -1,0 +1,1 @@
+These pages are snapshots of es.wikipedia.org articles (Copa Sudamericana 2015 and 2024), used as parser fixtures. Wikipedia text is licensed under CC BY-SA 4.0; see the article history on Wikipedia for authorship.
