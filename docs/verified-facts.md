@@ -59,9 +59,38 @@ Home result rates by how much higher the home city is than the away city; finals
 
 ## On Floci (local AWS emulator)
 
-_Not run yet._ `make floci-e2e OFFLINE=1` (or the `floci-e2e` workflow) produces the execution status, ingest and transform figures and API latency through the emulated API Gateway. Numbers go here once measured, labelled as emulator figures.
+**Emulator figures, not AWS.** They describe Floci 2.5.0 on one machine and say nothing about Lambda or API Gateway latency on AWS.
+
+Two runs of `make floci-e2e OFFLINE=1` on 2026-11-27, both on commit `581e355`:
+- **CI**: the `floci-e2e` workflow on GitHub Actions `ubuntu-24.04-arm`, Terraform ~1.14 (run 45959352034, job 3 min 27 s including image build and deploy).
+- **Mac**: the user's Mac (Darwin arm64), Terraform 1.17.2, Docker Desktop; raw output `floci-results/20261127T074257Z.json` (not committed).
+
+Both runs used the same setup:
+- Deploy: the three modules (S3, ECR, both job Lambdas as containers, Step Functions, EventBridge Scheduler, API Gateway v2, IAM, CloudWatch, SNS) applied from a saved `tfplan` after `trivy config`. That is 37 resources.
+- Data: the two committed fixture pages uploaded to `s3://…/seed/html/` (simulated data, no Wikipedia).
+
+| | CI | Mac |
+|---|---|---|
+| state machine | `SUCCEEDED`, 39.11 s | `SUCCEEDED`, 32.19 s |
+| ingest | 2 pages, 249 rows, 249 valid, 0 quarantined, 0.062 s | same rows, 0.040 s |
+| transform | 249 matches (location ok 160, ambiguous 66, unmapped 23), 0.179 s | same counts, 0.092 s |
+
+API latency through the emulated API Gateway, 100 requests per endpoint after one warm-up call, all `200`. Times are p50 / p95 in ms; the first request is cold.
+
+| endpoint | CI | Mac |
+|---|---|---|
+| first request (`/health`, cold) | 19,959.5 | 15,693.0 |
+| `/stats/altitude` | 47.9 / 56.8 | 24.6 / 30.6 |
+| `/matches?season=2024&limit=50` | 52.8 / 61.2 | 26.8 / 32.3 |
+| `/teams/Racing%20Club/seasons` | 48.6 / 56.4 | 24.0 / 33.4 |
+| `/runs/latest` | 9.9 / 11.1 | 7.6 / 11.2 |
+
+What this shows:
+- The same Terraform modules and Lambda image deploy and run end to end on emulated AWS, on two different hosts.
+- boto3 and DuckDB httpfs both reach S3 through the endpoint Floci injects.
+- The 16–20 s first request is Floci starting the API Lambda container.
 
 ## Not measured yet
 
 - Anything on real AWS: Lambda durations, cold starts, API Gateway latency, monthly cost. Nothing has been deployed.
-- `terraform validate`, `tflint` and `terraform test` run in CI only; the local Terraform is 1.5.7, too old for `terraform test` with mocks. `trivy config` passes locally (0 findings after the documented exceptions).
+- `tflint` and `terraform test` with mocks have only run in CI. `trivy config` passes locally (0 findings after the documented exceptions). The local deploy above used Terraform 1.17.2 (`hashicorp/tap/terraform`; Homebrew core is stuck at 1.5.7, which `make floci-e2e` rejects).
