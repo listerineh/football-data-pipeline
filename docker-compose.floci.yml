@@ -1,0 +1,19 @@
+# Floci: a local AWS emulator (https://github.com/floci-io/floci, MIT).
+# Lambda functions run as real Docker containers, so Floci needs the Docker
+# socket and a known network that those containers join.
+name: fdp-floci
+
+services:
+  floci:
+    image: floci/floci:2.5.0
+    ports: ["4566:4566"]
+    environment:
+      # Lambda containers get AWS_ENDPOINT_URL=http://floci:4566 injected.
+      FLOCI_HOSTNAME: floci
+      FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: fdp-floci
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+networks:
+  default:
+    name: fdp-floci

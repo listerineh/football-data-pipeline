@@ -49,7 +49,25 @@ terraform init -backend-config="bucket=<state-bucket>" -backend-config="key=fdp.
 terraform plan -var image_tag=<git-sha> -out=tfplan   # review, then tflint + trivy, then apply tfplan
 ```
 
+To try the whole stack without an AWS account, see the Floci section below.
+
 Estimated cost, not measured: a weekly run uses seconds of Lambda time and a few MB of S3, so it should stay within the AWS free tier except ECR image storage (cents per month).
+
+### Run it on emulated AWS (Floci)
+
+[Floci](https://github.com/floci-io/floci) is an MIT-licensed local AWS emulator. `terraform/envs/floci` deploys the same three modules to it: S3, ECR, the Lambda functions as real containers, Step Functions, EventBridge Scheduler, API Gateway v2, IAM, CloudWatch Logs and alarms, SNS. Its provider only accepts a local endpoint and fake keys, and a `terraform test` checks that a real AWS endpoint is rejected.
+
+```bash
+make floci-e2e            # Floci up, two-phase plan/apply, image build, state machine run, API calls
+make floci-e2e OFFLINE=1  # same, with the committed fixture pages uploaded to S3 instead of Wikipedia
+make floci-down
+```
+
+Needs Docker, uv, trivy and Terraform 1.10+ (`brew install hashicorp/tap/terraform`, or `TF=tofu` with OpenTofu). Results go to `floci-results/<utc>.json`. The `floci-e2e` GitHub workflow runs the offline variant on every push to `main`.
+
+What changes for the emulator: Floci injects `AWS_ENDPOINT_URL` into each Lambda container; boto3 reads it, and DuckDB's httpfs gets the endpoint, path-style URLs and the emulator's keys from `s3_secret_sql`. On AWS the same code uses the Lambda role's credential chain.
+
+This is an emulator. Latency and durations measured on it describe Floci on one machine, not AWS.
 
 ### Tests
 
@@ -91,6 +109,18 @@ uv run fdp ingest
 uv run fdp transform
 uv run fdp serve
 ```
+
+### Correrlo en AWS emulado (Floci)
+
+[Floci](https://github.com/floci-io/floci) es un emulador local de AWS con licencia MIT. `terraform/envs/floci` despliega los mismos tres módulos: S3, ECR, las Lambdas como contenedores reales, Step Functions, EventBridge Scheduler, API Gateway v2, IAM, CloudWatch y SNS. Su provider solo acepta un endpoint local y llaves falsas; un `terraform test` verifica que rechace un endpoint real de AWS.
+
+```bash
+make floci-e2e            # levanta Floci, plan/apply en dos fases, imagen, ejecución y llamadas a la API
+make floci-e2e OFFLINE=1  # igual, con las páginas de fixtures subidas a S3 en vez de Wikipedia
+make floci-down
+```
+
+Requiere Docker, uv, trivy y Terraform 1.10+ (`brew install hashicorp/tap/terraform`, o `TF=tofu`). Es un emulador: los tiempos medidos describen Floci en una máquina, no AWS.
 
 ### Decisiones de diseño
 

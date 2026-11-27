@@ -19,7 +19,8 @@ locals {
     transform = ["curated/*", "runs/transform/*"]
   }
   read_prefixes = {
-    ingest    = []
+    # seed/ holds pre-uploaded pages for the simulated-data mode (html_prefix).
+    ingest    = ["seed/*"]
     transform = ["staging/*", "curated/*"]
   }
 }

@@ -16,3 +16,7 @@ __pycache__/
 tfplan
 *.tfvars
 crash.log
+floci-results/
+tfplan*
+.terraform.lock.hcl.bak
+floci-*.log

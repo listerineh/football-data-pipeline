@@ -1,0 +1,68 @@
+name: floci-e2e
+
+# Deploys the real Terraform modules to Floci (a local AWS emulator) inside the
+# runner and runs the pipeline end to end on simulated data. No AWS account,
+# no credentials, no cost. Kept apart from ci.yml so an emulator gap cannot
+# block the main checks.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    # Lambda functions are arm64; build and run them natively.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.14.0"
+          terraform_wrapper: false
+      - name: install trivy
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.76.0/contrib/install.sh | sh -s -- -b "$HOME/.local/bin" v0.76.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked
+      - run: make floci-up 2>&1 | tee floci-up.log
+      - run: make floci-deploy 2>&1 | tee floci-deploy.log
+      - run: make floci-run OFFLINE=1 2>&1 | tee floci-run.log
+      - name: publish figures as annotations
+        if: always()
+        run: |
+          f=$(ls -t floci-results/*.json 2>/dev/null | head -1) || true
+          [ -n "$f" ] || { echo "::warning title=floci::no result file"; exit 0; }
+          uv run python - "$f" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          e, i, t, a = r["execution"], r.get("ingest") or {}, r.get("transform") or {}, r.get("api") or {}
+          print(f"::notice title=floci execution::{e['status']} in {e['wall_seconds']}s; data: {r['data']}")
+          print(f"::notice title=floci ingest::pages={i.get('pages')} rows_in={i.get('rows_in')} valid={i.get('valid')} quarantined={i.get('quarantined')} seconds={i.get('seconds')}")
+          print(f"::notice title=floci transform::matches={t.get('matches')} seconds={t.get('seconds')} location={t.get('location_status')}")
+          print(f"::notice title=floci api::first={a.get('first_request_ms')}ms status={a.get('first_request_status')} " + " ".join(f"{p}: p50={v['p50_ms']} p95={v['p95_ms']} {v['statuses']}" for p, v in a.items() if isinstance(v, dict)))
+          if e.get("error"):
+              print(f"::error title=floci failure::{e['error']}: {(e.get('cause') or '')[:900]}")
+          PY
+      - name: errors as annotations (job logs need auth to read)
+        if: failure()
+        run: |
+          for f in floci-up.log floci-deploy.log floci-run.log; do
+            [ -f "$f" ] || continue
+            grep -n -A3 -E "Error|error:|Traceback|Exception|FAILED" "$f" | head -40 | tr -d '\r' | while IFS= read -r l; do
+              echo "::warning title=$f::${l:0:400}"
+            done
+          done
+          docker compose -f docker-compose.floci.yml logs --tail 400 2>&1 | grep -iE "error|exception|unsupported|not implemented" | tail -15 | while IFS= read -r l; do
+            echo "::warning title=floci server::${l:0:400}"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: floci-results
+          path: floci-results/
+          if-no-files-found: ignore

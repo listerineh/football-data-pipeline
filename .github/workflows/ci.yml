@@ -47,6 +47,11 @@ jobs:
           "$HOME/.local/bin/trivy" config --exit-code 1 --severity MEDIUM,HIGH,CRITICAL .
       - name: terraform test (mocked provider, plan only, no credentials)
         run: terraform test
+      - name: floci environment validates and refuses real AWS endpoints
+        run: |
+          terraform -chdir=envs/floci init -backend=false -input=false
+          terraform -chdir=envs/floci validate
+          terraform -chdir=envs/floci test
 
   image:
     # Lambda functions run on arm64; build natively on an arm runner.

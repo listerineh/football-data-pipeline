@@ -10,6 +10,7 @@ Layout written to storage:
 """
 
 import json
+import re
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -75,6 +76,32 @@ def file_fetcher(directory: Path) -> Fetcher:
         return (directory / f"{src.tournament}_{src.season}.html").read_text(encoding="utf-8")
 
     return fetch
+
+
+_SEED_NAME = re.compile(r"(?P<tournament>[a-z]+)_(?P<season>\d{4})\.html$")
+
+
+def storage_fetcher(storage: Storage, prefix: str) -> Fetcher:
+    """Reads <prefix><tournament>_<season>.html from the pipeline's own storage.
+
+    This is the simulated-data mode: pages are uploaded once (for example the
+    committed test fixtures) and the scheduled run never calls Wikipedia.
+    """
+
+    def fetch(src: Source) -> str:
+        return storage.get_bytes(f"{prefix}{src.tournament}_{src.season}.html").decode("utf-8")
+
+    return fetch
+
+
+def sources_from_keys(keys: Iterable[str]) -> list[Source]:
+    """Sources for every <tournament>_<season>.html key, ignoring anything else."""
+    found = []
+    for key in keys:
+        m = _SEED_NAME.search(key)
+        if m and m["tournament"] in URLS:
+            found.append(Source(m["tournament"], int(m["season"])))
+    return sorted(set(found), key=lambda s: (s.tournament, s.season))
 
 
 def _jsonl(rows: Iterable[Mapping[str, object]]) -> bytes:

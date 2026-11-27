@@ -57,7 +57,11 @@ Home result rates by how much higher the home city is than the away city; finals
 | 1,500-2,499 m | 121 | 44.6% | 27.3% | 28.1% | +0.39 |
 | 2,500 m and more | 225 | 56.0% | 24.4% | 19.6% | +0.84 |
 
+## On Floci (local AWS emulator)
+
+_Not run yet._ `make floci-e2e OFFLINE=1` (or the `floci-e2e` workflow) produces the execution status, ingest and transform figures and API latency through the emulated API Gateway. Numbers go here once measured, labelled as emulator figures.
+
 ## Not measured yet
 
-- Anything on AWS: Lambda durations, cold starts, API Gateway latency, monthly cost. Nothing has been deployed.
+- Anything on real AWS: Lambda durations, cold starts, API Gateway latency, monthly cost. Nothing has been deployed.
 - `terraform validate`, `tflint` and `terraform test` run in CI only; the local Terraform is 1.5.7, too old for `terraform test` with mocks. `trivy config` passes locally (0 findings after the documented exceptions).
